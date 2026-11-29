@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.routes.database import router as database_router
 
 # ============================================================
 # CONFIGURACIÓN DE LA APLICACIÓN
@@ -56,3 +57,5 @@ def verificar_servidor():
         "servicio": "backend",
         "framework": "FastAPI"
     }
+
+app.include_router(database_router)
