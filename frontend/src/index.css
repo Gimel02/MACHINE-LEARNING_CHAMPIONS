@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --color-app-bg: #080f20;
+  --color-app-sidebar: #101b30;
+  --color-app-card: #16233b;
+  --color-app-border: #263650;
+  --color-app-primary: #628ff4;
+  --color-app-muted: #94a3b8;
+  --color-app-success: #38d9a9;
+  --color-app-warning: #e9bc70;
+  --color-app-danger: #f87171;
+}
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+
+  color: #f1f5f9;
+  background: #080f20;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #628ff4;
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #628ff4;
+  color: white;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080f20;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 10px;
+}
