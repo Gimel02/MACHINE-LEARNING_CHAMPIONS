@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv_ml/
+
+# Node.js
+node_modules/
+dist/
+
+# Credenciales
+.env
+.env.*
+!.env.example
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Sistemas operativos
+.DS_Store
+Thumbs.db
+
+# Archivos temporales
+*.log
+*.tmp
