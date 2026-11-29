@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.database import router as database_router
+from app.routes.balldontlie import router as balldontlie_router
 
 # ============================================================
 # CONFIGURACIÓN DE LA APLICACIÓN
@@ -59,3 +60,4 @@ def verificar_servidor():
     }
 
 app.include_router(database_router)
+app.include_router(balldontlie_router)

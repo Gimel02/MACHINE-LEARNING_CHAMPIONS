@@ -1,15 +1,21 @@
+
 import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Directorios de la aplicación.
+# ============================================================
+# DIRECTORIOS DE LA APLICACIÓN
+# ============================================================
+
 RUTA_BACKEND = Path(__file__).resolve().parents[1]
 RUTA_APLICACION = RUTA_BACKEND.parent
 
-# Cargar variables de entorno.
 load_dotenv(RUTA_BACKEND / ".env")
 
-# Localizar proyecto científico.
+# ============================================================
+# PROYECTO CIENTÍFICO
+# ============================================================
+
 ruta_configurada = Path(
     os.getenv(
         "RUTA_PROYECTO_CIENTIFICO",
@@ -24,7 +30,6 @@ else:
         RUTA_APLICACION / ruta_configurada
     ).resolve()
 
-# Recursos científicos.
 RUTA_DATOS = RUTA_PROYECTO_CIENTIFICO / "datos"
 RUTA_MODELOS = RUTA_PROYECTO_CIENTIFICO / "modelos"
 RUTA_SRC = RUTA_PROYECTO_CIENTIFICO / "src"
@@ -35,13 +40,22 @@ RUTA_DUCKDB = (
     / "champions_league.duckdb"
 )
 
-# Servicios externos.
+# ============================================================
+# OLLAMA
+# ============================================================
+
 OLLAMA_URL = os.getenv(
     "OLLAMA_URL",
     "http://localhost:11434"
 )
 
+# ============================================================
+# BALLDONTLIE API
+# ============================================================
+
+BALLDONTLIE_BASE_URL = "https://api.balldontlie.io/ucl/v1"
+
 BALLDONTLIE_API_KEY = os.getenv(
     "BALLDONTLIE_API_KEY",
     ""
-)
+).strip()
