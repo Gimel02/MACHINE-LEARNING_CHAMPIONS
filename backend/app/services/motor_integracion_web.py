@@ -13,6 +13,14 @@ from langgraph.graph import StateGraph, START, END
 
 from app.services.interprete_multiple import InterpreteMultiple
 from app.services.storyteller import Storyteller
+from app.services.ruta_jugadores import ConsultasJugadores, detectar, ejecutar, interpretar_jugadores, METRICA, normalizar
+from app.services.ruta_jugadores import FUTURO
+from app.services.predictor_jugadores import PredictorJugadores
+from app.services.interprete_predictivo_jugadores import (
+    detectar_predictivo_jugadores,
+    interpretar_predictivo_jugadores,
+    ejecutar_predictivo_jugadores
+)
 from app.services.resolvedor_multiple import ResolvedorMultiple
 from app.services.ejecutor_multiple import EjecutorMultiple
 from app.services.consolidador_predictivo import ConsolidadorPredictivo
@@ -31,6 +39,8 @@ class Estado(TypedDict, total=False):
     resolucion_multiple: dict
     ejecucion_multiple: dict
     consolidado_multiple: dict
+    ruta_jugadores: bool
+    ruta_predictiva_jugadores: bool
 
 
 def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
@@ -51,18 +61,61 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
     )
 
     narrador = Storyteller(o)
+    motor_jugadores = None
+    predictor_jugadores = None
+
+    def obtener_jugadores():
+        nonlocal motor_jugadores
+        if motor_jugadores is None:
+            motor_jugadores = ConsultasJugadores(Path(o.RUTA_PROYECTO_8491) / "datos")
+        return motor_jugadores
+
+    def obtener_predictor_jugadores():
+        nonlocal predictor_jugadores
+        if predictor_jugadores is None:
+            predictor_jugadores = PredictorJugadores(
+                Path(o.RUTA_PROYECTO_8491),
+                obtener_jugadores()
+            )
+        return predictor_jugadores
 
     def evento(s, nombre, **cambios):
         return {**cambios, 'traza': s.get('traza', []) + [nombre]}
 
     def memoria(s):
         sesion = deepcopy(s['sesion'])
-        consulta = o.resolver_contexto_conversacional_841212(s['pregunta'], sesion)
+        ruta_jugadores = False
+        ruta_predictiva_jugadores = False
+        q = normalizar(s['pregunta'])
+
+        try:
+            ruta_predictiva_jugadores = detectar_predictivo_jugadores(
+                s['pregunta'], obtener_jugadores()
+            )
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                'Deteccion predictiva individual no disponible'
+            )
+        if re.search(METRICA, q) and not re.search(FUTURO, q):
+            try:
+                ruta_jugadores = detectar(s['pregunta'], obtener_jugadores())
+            except Exception:
+                # No interrumpir las rutas existentes por un problema de fuentes de jugadores.
+                import logging
+                logging.getLogger(__name__).exception('Fuentes de jugadores no disponibles')
+        if ruta_jugadores or ruta_predictiva_jugadores:
+            consulta = o.ConsultaContextual841212(consulta_resuelta=s['pregunta'], requiere_aclaracion=False, justificacion='Consulta explícita de jugadores.')
+        else:
+            consulta = o.resolver_contexto_conversacional_841212(s['pregunta'], sesion)
         o.registrar_mensaje(sesion, 'user', s['pregunta'])
-        return evento(s, 'memoria', sesion=sesion, consulta=consulta, trabajos=[], terminados=[])
+        return evento(s, 'memoria', sesion=sesion, consulta=consulta, trabajos=[], terminados=[], ruta_jugadores=ruta_jugadores or ruta_predictiva_jugadores,
+                      ruta_predictiva_jugadores=ruta_predictiva_jugadores)
 
     def supervisor(s):
         c = s['consulta']
+        if s.get('ruta_jugadores'):
+            return evento(s, 'supervisor', destino='jugadores')
         if c.requiere_aclaracion:
             return evento(s, 'supervisor', destino='respuesta', salida={'estado':'aclarar','respuesta':c.mensaje_aclaracion})
         q = c.consulta_resuelta
@@ -87,6 +140,32 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
             return evento(s,'supervisor',trabajos=trabajos,destino='planificar')
         except Exception as e:
             return evento(s,'supervisor',destino='respuesta',salida={'estado':'bloqueado','respuesta':f'No se pudo clasificar la consulta: {type(e).__name__}.'})
+
+    def jugadores(s):
+        try:
+            motor = obtener_jugadores()
+            if s.get('ruta_predictiva_jugadores'):
+                predictor = obtener_predictor_jugadores()
+                plan = interpretar_predictivo_jugadores(
+                    s['consulta'].consulta_resuelta,
+                    motor,
+                    predictor
+                )
+                salida = ejecutar_predictivo_jugadores(
+                    plan, predictor
+                )
+            else:
+                plan = interpretar_jugadores(
+                    s['consulta'].consulta_resuelta,
+                    motor,
+                    o.consultar_llm
+                )
+                salida = ejecutar(plan, motor)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception('Consulta de jugadores bloqueada')
+            salida = {'estado':'bloqueado','respuesta':'No fue posible completar la consulta auditada de jugadores.','autorizado':False}
+        return evento(s, 'jugadores', salida=salida)
 
     def planificar(s):
         tipo,q = s['trabajos'][0]
@@ -485,7 +564,11 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
 
     def storytelling(s):
-        r = narrador.complementar(s["consulta"].consulta_resuelta, s["salida"])
+        if s.get("ruta_jugadores"):
+            r = deepcopy(s["salida"])
+            r["storytelling"] = {"estado":"no_aplica", "motivo":"Narrativa de jugadores aún no integrada."}
+        else:
+            r = narrador.complementar(s["consulta"].consulta_resuelta, s["salida"])
         return evento(s, "storytelling", salida=r)
 
     def persistir(s):
@@ -526,6 +609,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
     nodos = {
         "memoria": memoria,
+        "jugadores": jugadores,
         "supervisor": supervisor,
         "planificar": planificar,
         "consolidar": consolidar,
@@ -562,6 +646,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
     g.add_edge(START, "memoria")
     g.add_edge("memoria", "supervisor")
+    g.add_edge("jugadores", "respuesta")
 
     g.add_conditional_edges(
         "supervisor",
@@ -571,6 +656,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
             for nombre in [
                 "planificar",
                 "programador",
+                "jugadores",
                 "no_supervisado",
                 "respuesta"
             ]
