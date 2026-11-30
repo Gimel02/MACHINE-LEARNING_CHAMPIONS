@@ -161,7 +161,9 @@ class AgenteRuntime:
             import agentes_champions_predictivo as predictor
             import agentes_champions_analiticos as analiticos
             import agentes_champions_orquestador as orquestador
-            import motor_integracion
+            from app.services import (
+                motor_integracion_web as motor_integracion
+            )
 
             from app.services import callbacks_motor
 
