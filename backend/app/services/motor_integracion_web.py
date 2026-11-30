@@ -12,6 +12,7 @@ import hashlib
 from langgraph.graph import StateGraph, START, END
 
 from app.services.interprete_multiple import InterpreteMultiple
+from app.services.storyteller import Storyteller
 from app.services.resolvedor_multiple import ResolvedorMultiple
 from app.services.ejecutor_multiple import EjecutorMultiple
 from app.services.consolidador_predictivo import ConsolidadorPredictivo
@@ -48,6 +49,8 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
     consolidador_multiple = ConsolidadorPredictivo(
         o.planificador
     )
+
+    narrador = Storyteller(o)
 
     def evento(s, nombre, **cambios):
         return {**cambios, 'traza': s.get('traza', []) + [nombre]}
@@ -481,6 +484,10 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
         )
 
 
+    def storytelling(s):
+        r = narrador.complementar(s["consulta"].consulta_resuelta, s["salida"])
+        return evento(s, "storytelling", salida=r)
+
     def persistir(s):
         sesion = deepcopy(s['sesion'])
         r = deepcopy(s['salida'])
@@ -529,6 +536,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
         "ejecutar_multiple": ejecutar_multiple,
         "consolidar_multiple": consolidar_multiple,
         "respuesta": respuesta,
+        "storytelling": storytelling,
         "persistir": persistir
     }
 
@@ -638,6 +646,11 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
     g.add_edge(
         "respuesta",
+        "storytelling"
+    )
+
+    g.add_edge(
+        "storytelling",
         "persistir"
     )
 
