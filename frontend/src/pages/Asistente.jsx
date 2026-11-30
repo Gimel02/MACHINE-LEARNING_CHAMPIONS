@@ -1,5 +1,8 @@
-
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import DashboardPredictivo from '../components/DashboardPredictivo'
+import { enriquecerMensaje } from '../utils/predicciones'
 
 import {
   BrainCircuit,
@@ -35,6 +38,44 @@ const PREGUNTAS_SUGERIDAS = [
     pregunta: '¿Cuál fue el rendimiento del Arsenal en la temporada 2025-2026?',
   },
 ]
+
+
+// Renderiza texto del agente sin habilitar HTML arbitrario.
+function RespuestaMarkdown({ contenido }) {
+  return (
+    <div className="min-w-0 break-words text-sm leading-relaxed">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        components={{
+          p: ({ children }) => <p className="mb-3 whitespace-pre-line last:mb-0">{children}</p>,
+          h1: ({ children }) => <h2 className="mb-3 mt-5 text-xl font-bold">{children}</h2>,
+          h2: ({ children }) => <h3 className="mb-2 mt-4 text-lg font-semibold">{children}</h3>,
+          h3: ({ children }) => <h4 className="mb-2 mt-4 font-semibold">{children}</h4>,
+          ul: ({ children }) => <ul className="mb-3 list-disc space-y-1 pl-5">{children}</ul>,
+          ol: ({ children }) => <ol className="mb-3 list-decimal space-y-1 pl-5">{children}</ol>,
+          table: ({ children }) => (
+            <div className="my-4 max-w-full overflow-x-auto rounded-xl border border-app-border">
+              <table className="w-full border-collapse text-left text-xs md:text-sm">{children}</table>
+            </div>
+          ),
+          thead: ({ children }) => <thead className="bg-app-primary/15">{children}</thead>,
+          tr: ({ children }) => <tr className="border-b border-app-border last:border-b-0">{children}</tr>,
+          th: ({ children, style }) => <th scope="col" style={style} className="whitespace-nowrap px-3 py-3 font-semibold">{children}</th>,
+          td: ({ children, style }) => <td style={style} className="min-w-[5rem] px-3 py-2 align-top tabular-nums">{children}</td>,
+          pre: ({ children }) => <pre className="my-3 overflow-x-auto rounded-lg bg-app-bg p-3 text-xs">{children}</pre>,
+          code: ({ children, className }) => <code className={className || 'rounded bg-app-bg px-1 py-0.5 text-xs'}>{children}</code>,
+          blockquote: ({ children }) => <blockquote className="my-3 border-l-2 border-app-primary pl-3 text-app-muted">{children}</blockquote>,
+          a: ({ children, href }) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-app-primary underline">{children}</a>,
+          img: ({ alt }) => <span className="text-app-muted">{alt || 'Imagen omitida'}</span>,
+          hr: () => <hr className="my-4 border-app-border" />,
+        }}
+      >
+        {contenido}
+      </ReactMarkdown>
+    </div>
+  )
+}
 
 
 export default function Asistente() {
@@ -206,6 +247,27 @@ export default function Asistente() {
       setMensajes(
         anteriores => [...anteriores, mensajeAgente]
       )
+
+      // El POST actual puede omitir consolidados. Recuperar únicamente
+      // el turno persistido, sin volver a ejecutar la consulta.
+      if (resultado.sesion_id) {
+        try {
+          const historial = await recuperarSesionAgente(resultado.sesion_id)
+          const enriquecido = enriquecerMensaje(
+            mensajeAgente, historial, contenido, resultado.sesion_id
+          )
+          if (enriquecido) {
+            setMensajes(anteriores => anteriores.map(m =>
+              m === mensajeAgente ? enriquecido : m
+            ))
+          }
+        } catch {
+          // El texto ya se recibió: conservarlo incluso si falla el GET.
+          setMensajes(anteriores => anteriores.map(m =>
+            m === mensajeAgente ? { ...m, dashboardPendiente: true } : m
+          ))
+        }
+      }
 
     } catch (err) {
 
@@ -430,8 +492,8 @@ export default function Asistente() {
               )}
 
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3
-                            md:max-w-[80%] ${
+                className={`min-w-0 max-w-[85%] rounded-2xl px-4 py-3
+                            md:max-w-[90%] ${
                   mensaje.role === 'user'
                     ? 'bg-app-primary/20'
                     : 'border border-app-border bg-app-card'
@@ -447,12 +509,19 @@ export default function Asistente() {
 
                 </p>
 
-                <p className="whitespace-pre-wrap break-words
-                              text-sm leading-relaxed">
-
-                  {mensaje.content}
-
-                </p>
+                {mensaje.role === 'user' ? (
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                    {mensaje.content}
+                  </p>
+                ) : (
+                  <>
+                    <DashboardPredictivo consolidados={mensaje.consolidadosPredictivos} />
+                    <RespuestaMarkdown contenido={mensaje.content} />
+                    {mensaje.dashboardPendiente && (
+                      <p className="mt-3 text-xs text-app-muted">No se pudieron recuperar los datos visuales. Recarga el historial para volver a intentarlo.</p>
+                    )}
+                  </>
+                )}
 
 
                 {/* TRAZA REAL DE LANGGRAPH */}

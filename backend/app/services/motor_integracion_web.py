@@ -482,16 +482,33 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
 
     def persistir(s):
-        sesion=deepcopy(s['sesion']); r=deepcopy(s['salida']); c=s['consulta']
-        # La memoria conserva la evidencia completa fuera del prompt.
-        sesion.setdefault('evidencias_auditadas_09',[]).append({'pregunta':s['pregunta'],'resultado':json.loads(json.dumps(r,default=lambda x:x.model_dump(mode='json') if hasattr(x,'model_dump') else str(x),ensure_ascii=False))})
-        mensaje=r['respuesta']
-        if len(mensaje)>1500: mensaje='Consulta procesada; evidencia detallada conservada en la sesión.'
-        o.registrar_mensaje(sesion,'assistant',mensaje)
-        if r['estado']=='respuesta_generada': sesion['ultima_consulta_resuelta_09']=c.consulta_resuelta
-        r.update(pregunta_original=s['pregunta'],consulta_resuelta=c.consulta_resuelta,sesion_id=sesion['session_id'],archivo_memoria=str(o.guardar_sesion(sesion)))
-        r['traza_langgraph']=s['traza']+['persistir']
-        return evento(s,'persistir',sesion=sesion,salida=r)
+        sesion = deepcopy(s['sesion'])
+        r = deepcopy(s['salida'])
+        c = s['consulta']
+        r.update(
+            pregunta_original=s['pregunta'],
+            consulta_resuelta=c.consulta_resuelta,
+            sesion_id=sesion['session_id'],
+            traza_langgraph=s['traza'] + ['persistir']
+        )
+        # La memoria del LLM conserva su tamaño original.
+        mensaje = r['respuesta']
+        if len(mensaje) > 1500:
+            mensaje = 'Consulta procesada; evidencia detallada conservada en la sesión.'
+        o.registrar_mensaje(sesion, 'assistant', mensaje)
+        evidencia = json.loads(json.dumps(
+            r, default=lambda x: x.model_dump(mode='json')
+            if hasattr(x, 'model_dump') else str(x), ensure_ascii=False
+        ))
+        sesion.setdefault('evidencias_auditadas_09', []).append({
+            'pregunta': s['pregunta'],
+            'indice_mensaje': len(sesion['mensajes']) - 1,
+            'resultado': evidencia
+        })
+        if r['estado'] == 'respuesta_generada':
+            sesion['ultima_consulta_resuelta_09'] = c.consulta_resuelta
+        r['archivo_memoria'] = str(o.guardar_sesion(sesion))
+        return evento(s, 'persistir', sesion=sesion, salida=r)
 
 
     # ========================================================

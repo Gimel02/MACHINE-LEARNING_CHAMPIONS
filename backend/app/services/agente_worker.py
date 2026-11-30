@@ -29,6 +29,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 with redirect_stdout(sys.stderr):
 
     from app.services.agente_runtime import agente_runtime
+    from app.services.historial_web import recuperar_historial_web
 
 
 # ============================================================
@@ -76,8 +77,8 @@ def procesar(solicitud):
             UUID(str(solicitud.get("sesion_id")))
         )
 
-        return agente_runtime.recuperar_sesion(
-            sesion_id
+        return recuperar_historial_web(
+            agente_runtime.recuperar_sesion(sesion_id)
         )
 
     if accion == "cerrar":
