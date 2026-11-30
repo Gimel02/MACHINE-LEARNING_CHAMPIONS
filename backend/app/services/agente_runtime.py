@@ -7,6 +7,9 @@ import threading
 from pathlib import Path
 from uuid import UUID
 from dotenv import load_dotenv
+from app.services.adaptador_orquestador import (
+    AdaptadorOrquestador
+)
 
 
 # ============================================================
@@ -189,8 +192,13 @@ class AgenteRuntime:
                 )
             )
 
+            adaptador = AdaptadorOrquestador(
+                orquestador,
+                RUTA_PROYECTO
+            )
+
             motor = motor_integracion.crear_motor(
-                o=orquestador,
+                o=adaptador,
                 generar_codigo=(
                     callbacks_motor.generar_codigo_analitico_09
                 ),
