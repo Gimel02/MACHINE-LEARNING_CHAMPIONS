@@ -90,4 +90,42 @@ export const obtenerCalendario = async (
   return data
 }
 
+// ============================================================
+// SERVICIO CONVERSACIONAL
+// ============================================================
+
+const apiAgente = axios.create({
+  baseURL: '/api/agente',
+  timeout: 330000,
+  headers: {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  },
+})
+
+export const obtenerEstadoAgente = async () => {
+  const { data } = await apiAgente.get('/health')
+  return data
+}
+
+export const consultarAgente = async (
+  pregunta,
+  sesionId = null
+) => {
+  const { data } = await apiAgente.post('/chat', {
+    pregunta,
+    sesion_id: sesionId,
+  })
+
+  return data
+}
+
+export const recuperarSesionAgente = async (sesionId) => {
+  const { data } = await apiAgente.get(
+    `/sesiones/${encodeURIComponent(sesionId)}`
+  )
+
+  return data
+}
+
 export default api

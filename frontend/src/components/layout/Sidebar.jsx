@@ -17,21 +17,21 @@ import {
 
 const navegacion = [
   {
+    grupo: 'INTELIGENCIA ARTIFICIAL',
+    opciones: [
+      { nombre: 'Asistente IA', ruta: '/', icono: MessageSquare },
+      { nombre: 'Pronósticos', ruta: '/pronosticos', icono: Target },
+      { nombre: 'Modelos ML', ruta: '/modelos', icono: BrainCircuit },
+    ],
+  },
+  {
     grupo: 'EXPLORACIÓN DEPORTIVA',
     opciones: [
-      { nombre: 'Dashboard', ruta: '/', icono: LayoutDashboard },
+      { nombre: 'Dashboard', ruta: '/dashboard', icono: LayoutDashboard },
       { nombre: 'Calendario', ruta: '/calendario', icono: CalendarDays },
       { nombre: 'Equipos', ruta: '/equipos', icono: Shield },
       { nombre: 'Jugadores', ruta: '/jugadores', icono: Users },
       { nombre: 'Comparador', ruta: '/comparador', icono: ChartNoAxesCombined },
-    ],
-  },
-  {
-    grupo: 'INTELIGENCIA ARTIFICIAL',
-    opciones: [
-      { nombre: 'Pronósticos', ruta: '/pronosticos', icono: Target },
-      { nombre: 'Modelos ML', ruta: '/modelos', icono: BrainCircuit },
-      { nombre: 'Asistente IA', ruta: '/asistente', icono: MessageSquare },
     ],
   },
   {

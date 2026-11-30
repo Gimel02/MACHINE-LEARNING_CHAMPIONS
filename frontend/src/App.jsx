@@ -6,6 +6,7 @@ import {
 
 import MainLayout from './components/layout/MainLayout'
 import Dashboard from './pages/Dashboard'
+import Asistente from './pages/Asistente'
 
 import { Construction } from 'lucide-react'
 
@@ -47,7 +48,12 @@ export default function App() {
 
         <Route element={<MainLayout />}>
 
-          <Route index element={<Dashboard />} />
+          <Route index element={<Asistente />} />
+
+          <Route
+            path="dashboard"
+            element={<Dashboard />}
+          />
 
           <Route
             path="calendario"
@@ -81,7 +87,7 @@ export default function App() {
 
           <Route
             path="asistente"
-            element={<ModuloPendiente titulo="Asistente IA" />}
+            element={<Asistente />}
           />
 
           <Route

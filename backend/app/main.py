@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes.database import router as database_router
 from app.routes.balldontlie import router as balldontlie_router
 from app.routes.deportivo import router as deportivo_router
+from app.routes.agente import router as agente_router
+from app.services.agente import servicio_agente
 
 # ============================================================
 # CONFIGURACIÓN DE LA APLICACIÓN
@@ -60,6 +62,12 @@ def verificar_servidor():
         "framework": "FastAPI"
     }
 
+@app.on_event("shutdown")
+def cerrar_motor_agente():
+
+    servicio_agente.cerrar()
+
 app.include_router(database_router)
 app.include_router(balldontlie_router)
 app.include_router(deportivo_router)
+app.include_router(agente_router)
