@@ -74,7 +74,31 @@ class ResolvedorContextual:
 
         coincidencias = []
 
+        nombres = list(self.equipos.items())
+
+        alias_conocidos = {
+            "paris saint germain": ["psg", "paris sg"],
+            "bayern munich": ["bayern", "bayern munchen"],
+            "barcelona": ["barca", "fc barcelona"],
+            "psv eindhoven": ["psv"],
+            "manchester city": ["man city", "mancity"],
+            "manchester united": ["man united", "man utd"],
+            "internazionale": ["inter", "inter milan"],
+            "real madrid": ["real madrid cf"],
+            "borussia dortmund": ["bvb", "dortmund"],
+            "atletico madrid": ["atletico", "atleti"]
+        }
+
         for identificador, nombre in self.equipos.items():
+
+            canonico = self.normalizar(nombre).replace("-", " ")
+            canonico = " ".join(canonico.split())
+
+            for alias in alias_conocidos.get(canonico, []):
+
+                nombres.append((identificador, alias))
+
+        for identificador, nombre in nombres:
 
             nombre_normalizado = self.normalizar(
                 nombre

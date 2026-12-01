@@ -33,8 +33,85 @@ def recuperar_historial_web(sesion):
         if isinstance(r.get('respuesta'), str):
             m['content'] = r['respuesta']
         m['estado'] = r.get('estado')
+
+        # INTEGRACION_WEB_DINAMICA_V1
+
+        dashboard = r.get("dashboard")
+
+        if (
+            r.get("motor_dinamico") is True
+            and isinstance(dashboard, dict)
+            and dashboard.get("version") == 1
+            and isinstance(
+                dashboard.get("paneles"), dict
+            )
+        ):
+
+            m["dashboard"] = deepcopy(
+                dashboard
+            )
+
+            m["motorDinamico"] = True
+
+            m["memoriaReutilizada"] = (
+                r.get("memoria_reutilizada")
+                is True
+            )
+
+            referencia = r.get(
+                "referencia_memoria_dinamica"
+            )
+
+            if isinstance(referencia, dict):
+
+                m["referenciaMemoria"] = deepcopy(
+                    referencia
+                )
+
+            planificacion = r.get(
+                "planificacion_dinamica", {}
+            )
+
+            m["supervision"] = {
+                "proveedor": planificacion.get(
+                    "proveedor"
+                ),
+                "modelo": planificacion.get(
+                    "modelo"
+                ),
+                "segundos": planificacion.get(
+                    "segundos"
+                )
+            }
+
         m['consultaResuelta'] = r.get('consulta_resuelta')
         m['traza'] = deepcopy(r.get('traza_langgraph', []))
+        # Resultados experimentales de jugadores.
+        resultado_jugadores = r.get('resultado_predictivo_jugadores')
+
+        if (
+            r.get('estado') == 'experimental'
+            and r.get('autorizado') is False
+            and r.get('produccion_autorizada') is False
+            and r.get('modifica_probabilidades_1x2') is False
+            and isinstance(resultado_jugadores, dict)
+            and isinstance(resultado_jugadores.get('resultados'), list)
+        ):
+            m['resultadoPredictivoJugadores'] = deepcopy(
+                resultado_jugadores
+            )
+
+        resultado_api = r.get('resultado_api')
+
+        if (
+            r.get('estado') in {'respuesta_generada', 'parcial'}
+            and isinstance(resultado_api, dict)
+            and resultado_api.get('fuente') == 'BALLDONTLIE API'
+            and isinstance(resultado_api.get('filas'), list)
+            and isinstance(resultado_api.get('columnas'), list)
+        ):
+            m['resultadoApi'] = deepcopy(resultado_api)
+
         ramas = r.get('resultados_predictivos')
         if not isinstance(ramas, list):
             rama = r.get('resultado_predictivo')

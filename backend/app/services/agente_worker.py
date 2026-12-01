@@ -31,6 +31,105 @@ with redirect_stdout(sys.stderr):
     from app.services.agente_runtime import agente_runtime
     from app.services.historial_web import recuperar_historial_web
 
+    from app.services.runtime_dinamico import (
+        RuntimeDinamico,
+        serializar
+    )
+
+
+# INTEGRACION_WEB_DINAMICA_V1
+
+MOTOR_DINAMICO = None
+
+
+def obtener_motor_dinamico():
+
+    global MOTOR_DINAMICO
+
+    if MOTOR_DINAMICO is None:
+
+        MOTOR_DINAMICO = RuntimeDinamico(
+            agente_runtime
+        )
+
+    return MOTOR_DINAMICO
+
+
+def respuesta_publica(resultado):
+
+    if not isinstance(resultado, dict):
+
+        raise TypeError(
+            "Respuesta interna incompatible."
+        )
+
+    if not isinstance(
+        resultado.get("respuesta"), str
+    ):
+
+        raise ValueError(
+            "Respuesta textual inexistente."
+        )
+
+    dashboard = resultado.get("dashboard")
+
+    if (
+        not isinstance(dashboard, dict)
+        or dashboard.get("version") != 1
+    ):
+
+        raise ValueError(
+            "Dashboard dinamico incompatible."
+        )
+
+    # No enviar rutas privadas, objetos internos,
+    # estados completos del orquestador ni archivos.
+
+    campos = [
+        "estado",
+        "respuesta",
+        "sesion_id",
+        "consulta_resuelta",
+        "traza_langgraph",
+        "dashboard",
+        "motor_dinamico",
+        "memoria_reutilizada",
+        "referencia_memoria_dinamica",
+        "segundos_totales"
+    ]
+
+    publico = {
+        campo: resultado[campo]
+        for campo in campos
+        if campo in resultado
+    }
+
+    planificacion = resultado.get(
+        "planificacion_dinamica", {}
+    )
+
+    publico["supervision"] = {
+        "proveedor": planificacion.get(
+            "proveedor"
+        ),
+        "modelo": planificacion.get(
+            "modelo"
+        ),
+        "segundos": planificacion.get(
+            "segundos"
+        )
+    }
+
+    publico = serializar(publico)
+
+    json.dumps(
+        publico,
+        allow_nan=False
+    )
+
+    return publico
+
+
 
 # ============================================================
 # 3. PROTOCOLO DE RESPUESTAS JSON
@@ -62,14 +161,24 @@ def procesar(solicitud):
 
     if accion == "health":
 
-        return agente_runtime.inicializar()
+        obtener_motor_dinamico()
+
+        estado = dict(
+            agente_runtime.estado()
+        )
+
+        estado["motor"] = "LangGraph dinamico V2"
+
+        return estado
 
     if accion == "chat":
 
-        return agente_runtime.consultar(
+        resultado = obtener_motor_dinamico().consultar(
             pregunta=solicitud.get("pregunta"),
             sesion_id=solicitud.get("sesion_id")
         )
+
+        return respuesta_publica(resultado)
 
     if accion == "recuperar_sesion":
 

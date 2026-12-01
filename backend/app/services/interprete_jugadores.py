@@ -35,6 +35,33 @@ def interpretar_directo(q, motor):
             if not 1<=limite<=50: return aclarar('Indica un límite entre 1 y 50.')
         else:
             nombres=m[1]
+
+            # CORRECCION_WEB_V1
+
+            if op == 'comparacion':
+
+                prefijo = re.match(
+                    r'^(?:(?:los|las|el|la) )?'
+                    r'(goles|asistencias|minutos|disparos|partidos|'
+                    r'tarjetas amarillas|tarjetas rojas)'
+                    r'(?: historicos| historicas| totales)?'
+                    r' de (.+)$',
+                    nombres
+                )
+
+                if prefijo:
+
+                    metrica = prefijo.group(1).replace(
+                        ' ', '_'
+                    )
+
+                    nombres = prefijo.group(2)
+
+                nombres = re.sub(
+                    r'^(?:a |entre )',
+                    '',
+                    nombres
+                )
             if op=='individual': metrica=m[1].replace(' ','_'); nombres=m[2]
             nombres=re.split(r' y | contra | vs ',nombres) if op=='comparacion' else [nombres]
             if not (2<=len(nombres)<=10 if op=='comparacion' else len(nombres)==1): return aclarar('Indica los jugadores a comparar.')

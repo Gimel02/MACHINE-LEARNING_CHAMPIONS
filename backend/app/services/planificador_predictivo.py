@@ -6,6 +6,9 @@ from typing import Literal
 
 import pandas as pd
 import duckdb
+
+from app.services.buscador_encuentros_api import buscar_encuentro
+from app.services.balldontlie import ErrorBallDontLie
 import re
 
 from pydantic import (
@@ -226,6 +229,21 @@ El resolvedor externo comprobará la existencia
 del encuentro y recuperará su identificador.
 
 Devuelve exclusivamente JSON válido.
+
+REGLAS DE RESOLUCION AUTOMATICA:
+
+- No exijas una fecha cuando ambos equipos sean identificables.
+- No exijas al usuario la palabra simulacion.
+- Cuando se solicite un pronostico sin fecha, utiliza modalidad futura
+  y fecha_objetivo=null para delegar la busqueda al resolvedor.
+- El resolvedor verificara si existe un encuentro programado.
+- Si no encuentra un encuentro, podra utilizar el modelo entrenado
+  para calcular una estimacion hipotetica.
+- No inventes identificadores, fechas ni probabilidades.
+- Conserva todas las restricciones explicitas del usuario.
+- Estas reglas prevalecen sobre requisitos anteriores de fecha
+  obligatoria para pronosticos entre dos equipos identificados.
+
 """
 
 
@@ -501,6 +519,116 @@ class PlanificadorPredictivo:
                 return self.aclarar(
                     "No se pudo identificar uno de los equipos."
                 )
+
+        referencia = pd.Timestamp(
+            ahora if ahora is not None
+            else datetime.now(timezone.utc)
+        )
+
+        if referencia.tzinfo is None:
+            raise ValueError("Referencia sin zona horaria.")
+
+        referencia = referencia.tz_convert("UTC")
+
+        if (
+            args.modalidad == "futura"
+            and args.local_id is not None
+            and args.visitante_id is not None
+            and args.match_id is None
+            and (
+                args.fecha_objetivo is None
+                or pd.Timestamp(args.fecha_objetivo).date()
+                   >= referencia.date()
+            )
+        ):
+
+            try:
+
+                busqueda = buscar_encuentro(
+                    args.local_id,
+                    args.visitante_id,
+                    args.fecha_objetivo,
+                    args.precision_temporal,
+                    referencia
+                )
+
+            except (ErrorBallDontLie, ValueError, TypeError) as error:
+
+                return self.aclarar(
+                    "No se pudo verificar el calendario API: "
+                    + str(error)
+                )
+
+            if busqueda["estado"] == "no_encontrado":
+
+                if args.fecha_objetivo is not None:
+                    return self.aclarar(
+                        "No se encontro un encuentro programado "
+                        "con los equipos y la fecha solicitados."
+                    )
+
+                args = IntencionPredictiva.model_validate({
+                    "modalidad": "hipotetica",
+                    "local_id": args.local_id,
+                    "visitante_id": args.visitante_id,
+                    "match_id": None,
+                    "fecha_objetivo": (
+                        args.fecha_objetivo
+                        or referencia.isoformat()
+                    ),
+                    "precision_temporal": (
+                        args.precision_temporal
+                        if args.fecha_objetivo
+                        else "exacta"
+                    )
+                })
+
+            elif busqueda["estado"] == "futuro":
+
+                partido = busqueda["encuentro"]
+
+                args = IntencionPredictiva.model_validate({
+                    "modalidad": "futura",
+                    "match_id": partido["match_id"],
+                    "local_id": partido["local_id"],
+                    "visitante_id": partido["visitante_id"],
+                    "fecha_objetivo": partido["fecha_objetivo"],
+                    "precision_temporal": "exacta"
+                })
+
+            elif busqueda["estado"] == "ambiguo":
+
+                return self.aclarar(
+                    "Hay varios encuentros compatibles. "
+                    "Indica cual deseas pronosticar."
+                )
+
+            elif busqueda["estado"] == "otro_estado":
+
+                return self.aclarar(
+                    "Se encontro el partido, pero su estado es "
+                    + busqueda["encuentro"]["status_state"]
+                    + ". El modelo actual es prepartido."
+                )
+
+            else:
+
+                return self.aclarar(
+                    "El calendario consultado esta incompleto."
+                )
+
+        if (
+            args.modalidad == "hipotetica"
+            and args.fecha_objetivo is None
+            and args.local_id is not None
+            and args.visitante_id is not None
+        ):
+
+            args = IntencionPredictiva.model_validate({
+                **args.model_dump(),
+                "fecha_objetivo": referencia.isoformat(),
+                "precision_temporal": "exacta"
+            })
 
         parametros = {
             "local_id": args.local_id,

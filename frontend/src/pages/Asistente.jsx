@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import DashboardPredictivo from '../components/DashboardPredictivo'
+// DASHBOARD_DINAMICO_V1
+import DashboardDinamico, { dashboardValido } from '../components/DashboardDinamico'
 import { enriquecerMensaje } from '../utils/predicciones'
 
 import {
@@ -27,6 +28,16 @@ import {
 const CLAVE_SESION = 'champions_ai_sesion'
 
 const PREGUNTAS_SUGERIDAS = [
+  {
+    icono: Database,
+    titulo: 'Clasificacion actual - API',
+    pregunta: 'Consulta en la API la clasificacion actual de la Champions League.',
+  },
+  {
+    icono: Database,
+    titulo: 'Jugadores - API',
+    pregunta: 'Consulta en la API informacion de Harry Kane.',
+  },
   {
     icono: Database,
     titulo: 'Consulta histórica',
@@ -73,6 +84,122 @@ function RespuestaMarkdown({ contenido }) {
       >
         {contenido}
       </ReactMarkdown>
+    </div>
+  )
+}
+
+
+
+// RESPUESTAS_NATURALES_V1
+
+const NOMBRES_HERRAMIENTAS = {
+  predictor_1x2: 'Pron\u00f3stico del encuentro',
+  historico: 'An\u00e1lisis hist\u00f3rico',
+  historico_jugadores: 'Estad\u00edsticas de jugadores',
+  predictor_jugadores: 'Rendimiento individual',
+  no_supervisado: 'Patrones deportivos',
+  programador: 'An\u00e1lisis personalizado',
+  memoria: 'Contexto de la conversaci\u00f3n',
+  calendario: 'Calendario de partidos',
+  clasificacion: 'Clasificaci\u00f3n',
+  plantillas: 'Plantillas de equipos',
+  ficha_jugador: 'Informaci\u00f3n del jugador'
+}
+
+function prepararRespuesta(mensaje) {
+
+  let texto = String(mensaje.content || '')
+
+  if (mensaje.estado === 'fuera_alcance') {
+    return 'Estoy especializado en el an\u00e1lisis de la UEFA Champions League. Puedo ayudarte con pron\u00f3sticos, estad\u00edsticas, resultados hist\u00f3ricos y rendimiento deportivo.'
+  }
+
+  texto = texto.replace(
+    /^##[ \t]+([a-z][a-z0-9_]*)[ \t]*$/gm,
+    (linea, nombre) =>
+      NOMBRES_HERRAMIENTAS[nombre]
+        ? `## ${NOMBRES_HERRAMIENTAS[nombre]}`
+        : linea
+  )
+
+  texto = texto.replace(
+    /^Estado:[ \t]*respuesta_generada[ \t]*$/gm,
+    ''
+  )
+
+  const estados = {
+    experimental: 'Resultado experimental.',
+    parcial: 'Informaci\u00f3n parcial disponible.',
+    aclarar: 'Necesito precisar la consulta.',
+    bloqueado: 'No fue posible validar el resultado.',
+    sin_datos: 'No hay datos suficientes.',
+    pendiente_auditoria: 'Resultado pendiente de auditor\u00eda.'
+  }
+
+  texto = texto.replace(
+    /^Estado:[ \t]*([a-z_]+)[ \t]*$/gm,
+    (linea, estado) => estados[estado] || linea
+  )
+
+  return texto.trim()
+}
+
+function RespuestaPresentada({ mensaje }) {
+
+  const texto = prepararRespuesta(mensaje)
+
+  const paneles = mensaje.dashboard?.paneles
+
+  const tieneNS = Array.isArray(paneles?.no_supervisados) &&
+    paneles.no_supervisados.length > 0
+
+  const tieneProgramador = Array.isArray(paneles?.programador) &&
+    paneles.programador.length > 0
+
+  // Solo omitir JSON de la vista principal cuando el dashboard
+  // correspondiente contiene la evidencia estructurada.
+
+  const bloques = texto.split(
+    /(```(?:json|python)[ \t]*\r?\n[\s\S]*?```)/gi
+  )
+
+  return (
+    <div className="min-w-0">
+
+      {bloques.map((bloque, i) => {
+
+        const esJson = /^```json/i.test(bloque)
+
+        const esPython = /^```python/i.test(bloque)
+
+        if (
+          (esJson && (tieneNS || tieneProgramador)) ||
+          (esPython && tieneProgramador)
+        ) {
+
+          return (
+            <details key={i}
+                     className="my-3 rounded-xl border
+                                border-app-border p-3">
+
+              <summary className="cursor-pointer
+                                  text-xs text-app-muted">
+                {esPython
+                  ? 'Ver c\u00f3digo generado'
+                  : 'Ver resultado estructurado'}
+              </summary>
+
+              <RespuestaMarkdown contenido={bloque} />
+
+            </details>
+          )
+        }
+
+        return (
+          <RespuestaMarkdown key={i} contenido={bloque} />
+        )
+      })}
+
     </div>
   )
 }
@@ -242,6 +369,11 @@ export default function Asistente() {
         estado: resultado.estado,
         consultaResuelta: resultado.consulta_resuelta,
         traza: resultado.traza_langgraph || [],
+        dashboard: resultado.dashboard,
+        motorDinamico: resultado.motor_dinamico === true,
+        memoriaReutilizada: resultado.memoria_reutilizada === true,
+        referenciaMemoria: resultado.referencia_memoria_dinamica,
+        supervision: resultado.supervision,
       }
 
       setMensajes(
@@ -250,7 +382,7 @@ export default function Asistente() {
 
       // El POST actual puede omitir consolidados. Recuperar únicamente
       // el turno persistido, sin volver a ejecutar la consulta.
-      if (resultado.sesion_id) {
+      if (resultado.sesion_id && !dashboardValido(resultado.dashboard)) {
         try {
           const historial = await recuperarSesionAgente(resultado.sesion_id)
           const enriquecido = enriquecerMensaje(
@@ -515,8 +647,8 @@ export default function Asistente() {
                   </p>
                 ) : (
                   <>
-                    <DashboardPredictivo consolidados={mensaje.consolidadosPredictivos} />
-                    <RespuestaMarkdown contenido={mensaje.content} />
+                    <RespuestaPresentada mensaje={mensaje} />
+                    <DashboardDinamico mensaje={mensaje} />
                     {mensaje.dashboardPendiente && (
                       <p className="mt-3 text-xs text-app-muted">No se pudieron recuperar los datos visuales. Recarga el historial para volver a intentarlo.</p>
                     )}
@@ -699,7 +831,7 @@ export default function Asistente() {
 
               <MessageSquare size={13} />
 
-              Motor científico · LangGraph · Qwen3
+              Motor científico · LangGraph
 
             </span>
 

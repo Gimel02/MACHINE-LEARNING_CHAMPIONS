@@ -261,7 +261,24 @@ class AgenteRuntime:
 
             self.inicializar()
 
-            return self.orquestador.crear_sesion()
+
+            # PERSISTENCIA_SESION_V2
+
+            sesion = self.orquestador.crear_sesion()
+
+            if not isinstance(sesion, dict):
+                raise RuntimeError(
+                    "Contrato de sesion invalido."
+                )
+
+            if not sesion.get("session_id"):
+                raise RuntimeError(
+                    "Sesion sin identificador."
+                )
+
+            self.orquestador.guardar_sesion(sesion)
+
+            return sesion
 
     def recuperar_sesion(self, sesion_id):
 

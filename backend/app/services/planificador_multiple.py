@@ -210,9 +210,11 @@ class PlanPredictivoMultiple(BaseModel):
 
                 if not all([
                     encuentro.local_id,
-                    encuentro.visitante_id,
-                    encuentro.fecha_objetivo
-                ]):
+                    encuentro.visitante_id
+                ]) or (
+                    encuentro.modalidad == "historica"
+                    and encuentro.fecha_objetivo is None
+                ):
 
                     raise ValueError(
                         "Cada encuentro requiere equipos y fecha "

@@ -6,6 +6,12 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
+from app.services.resolvedor_proximo_partido import (
+    resolver_proximo_partido
+)
+
+from app.services.balldontlie import ErrorBallDontLie
+
 from app.services.planificador_multiple import (
     PlanPredictivoMultiple
 )
@@ -194,6 +200,31 @@ No determines la disponibilidad de datos ni la
 existencia de encuentros.
 
 Devuelve exclusivamente un objeto JSON válido.
+
+REGLAS DE RESOLUCION AUTOMATICA:
+
+- UEFA Champions League es la competicion predeterminada.
+- Una prediccion 1X2 no requiere conocer la ronda.
+- Los equipos pueden mencionarse por nombres o abreviaturas.
+- Resuelve sus identificadores mediante el catalogo.
+- No inventes fechas cuando el usuario no las proporciona.
+- El contrato intermedio admite fecha_objetivo=null.
+- Conserva las restricciones explicitas del usuario.
+- La disponibilidad de encuentros se verifica externamente.
+
+
+- No exijas una fecha cuando ambos equipos sean identificables.
+- No exijas al usuario la palabra simulacion.
+- Cuando se solicite un pronostico sin fecha, utiliza modalidad futura
+  y fecha_objetivo=null para delegar la busqueda al resolvedor.
+- El resolvedor verificara si existe un encuentro programado.
+- Si no encuentra un encuentro, podra utilizar el modelo entrenado
+  para calcular una estimacion hipotetica.
+- No inventes identificadores, fechas ni probabilidades.
+- Conserva todas las restricciones explicitas del usuario.
+- Estas reglas prevalecen sobre requisitos anteriores de fecha
+  obligatoria para pronosticos entre dos equipos identificados.
+
 """
 
 
@@ -611,6 +642,107 @@ class InterpreteMultiple:
         if plan_contextual is not None:
 
             return plan_contextual
+
+        texto = resolvedor_contextual.normalizar(pregunta)
+
+        equipos = resolvedor_contextual.identificar_equipos(
+            pregunta
+        )
+
+        proximo = bool(re.search(
+            r"\b(?:proximo|siguiente)\s+"
+            r"(?:partido|encuentro)\b",
+            texto
+        ))
+
+        predictivo = bool(re.search(
+            r"\b(?:ganara|ganaria|ganar|"
+            r"pronostic\w*|predic\w*|"
+            r"probabilidad\w*|favorito\w*)\b",
+            texto
+        ))
+
+        restricciones = bool(re.search(
+            r"\d|\b(?:manana|hoy|semana|mes|"
+            r"contra|versus|vs|goleador\w*|"
+            r"jugador\w*|marcara|anotara|"
+            r"lesion\w*|alineacion\w*|"
+            r"tarjeta\w*|neutral|liga|copa|"
+            r"final|semifinal|cuartos|octavos)\b",
+            texto
+        ))
+
+        if (
+            proximo
+            and predictivo
+            and len(equipos) == 1
+            and not restricciones
+            and contexto_original is None
+        ):
+
+            equipo_id = next(iter(equipos))
+
+            rol = None
+
+            if "como local" in texto:
+                rol = "local"
+
+            elif "como visitante" in texto:
+                rol = "visitante"
+
+            try:
+
+                resultado = resolver_proximo_partido(
+                    equipo_id,
+                    ahora=ahora,
+                    rol=rol
+                )
+
+            except (
+                ErrorBallDontLie,
+                ValueError,
+                TypeError,
+                KeyError
+            ):
+
+                return resolvedor_contextual.aclarar(
+                    "No se pudo verificar el calendario API."
+                )
+
+            if resultado["estado"] != "exitoso":
+
+                return resolvedor_contextual.aclarar(
+                    resultado["motivo"]
+                )
+
+            encuentro = resultado["encuentro"]
+
+            if not all(
+                identificador in self.planificador.equipos
+                for identificador in [
+                    encuentro["local_id"],
+                    encuentro["visitante_id"]
+                ]
+            ):
+
+                return resolvedor_contextual.aclarar(
+                    "Uno de los equipos no esta disponible "
+                    "en el catalogo cientifico."
+                )
+
+            return PlanPredictivoMultiple.model_validate({
+                "decision": "ejecutar",
+                "objetivo": "resultado_1x2",
+                "alcance": "individual",
+                "encuentros": [encuentro],
+                "intervalo": None,
+                "justificacion": (
+                    "Proximo encuentro recuperado "
+                    "automaticamente de BALLDONTLIE."
+                ),
+                "mensaje_usuario": None
+            })
+
         mensajes = [
             {
                 "role": "system",

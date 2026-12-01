@@ -786,6 +786,10 @@ def limpiar_codigo_directo_09(texto):
 
 # 4. Sustituir función de generación
 
+
+# PROGRAMADOR_LLM_CENTRAL_V1
+from app.services.adaptador_programador import generar_codigo_central
+
 def generar_codigo_analitico_09(
     pregunta,
     max_intentos=3
@@ -815,7 +819,7 @@ def generar_codigo_analitico_09(
 
         try:
 
-            respuesta = llm_codigo_directo_09.invoke([
+            respuesta = generar_codigo_central([
 
                 SystemMessage(
                     content=PROMPT_CODIGO_DIRECTO_09
@@ -926,6 +930,26 @@ def generar_codigo_analitico_09(
                                 f"{nodo.attr}"
                             )
 
+                # CORRECCION_WEB_V1
+
+                validar_codigo_restringido_09(
+                    codigo,
+                    list(seleccion)
+                )
+
+                if any(
+                    not isinstance(n, ast.Assign)
+                    or len(n.targets) != 1
+                    or not isinstance(n.targets[0], ast.Name)
+                    or n.targets[0].id in {"datos", "pd", "pl"}
+                    for n in arbol.body
+                ):
+
+                    raise ValueError(
+                        "Utiliza asignaciones simples "
+                        "a variables no reservadas."
+                    )
+
                 nombres = {
 
                     nodo.id
@@ -989,7 +1013,7 @@ def generar_codigo_analitico_09(
 
                 "pregunta": solicitud.pregunta,
 
-                "modelo_llm": MODELO_LLM,
+                "modelo_llm": respuesta.modelo_llm,
 
                 "plan": plan.model_dump(mode="json"),
 

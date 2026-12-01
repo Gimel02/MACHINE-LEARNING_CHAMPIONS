@@ -47,6 +47,21 @@ class RespuestaChat(BaseModel):
     )
 
 
+    # INTEGRACION_WEB_DINAMICA_V1
+
+    dashboard: dict[str, Any] | None = None
+
+    motor_dinamico: bool = False
+
+    memoria_reutilizada: bool = False
+
+    referencia_memoria_dinamica: dict[str, Any] | None = None
+
+    segundos_totales: float | None = None
+
+    supervision: dict[str, Any] | None = None
+
+
 class RespuestaSesion(BaseModel):
 
     session_id: UUID

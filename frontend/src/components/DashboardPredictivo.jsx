@@ -6,7 +6,7 @@ const Plot = lazy(() => import('react-plotly.js'))
 const CLAVES = ['local', 'empate', 'visitante']
 const ETIQUETAS = ['Victoria local', 'Empate', 'Victoria visitante']
 const COLORES = ['#628ff4', '#d1a14e', '#a58be9']
-const MODALIDADES = { futura: 'Futura', historica: 'Histórica', hipotetica: 'Simulación hipotética' }
+const MODALIDADES = { futura: 'Futura', historica: 'Histórica', hipotetica: 'Predicción de enfrentamiento' }
 const porcentaje = n => `${(n * 100).toFixed(2)}%`
 
 class LimiteGrafica extends Component {

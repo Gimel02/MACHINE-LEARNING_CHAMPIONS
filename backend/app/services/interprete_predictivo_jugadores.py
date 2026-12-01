@@ -5,7 +5,7 @@ from .consultas_jugadores import normalizar
 
 PREDICTIVO = (
     r"\b(probabilidad(?:es)?|pronostic\w*|predic\w*|"
-    r"predec\w*|marcara|anotara|goles esperados|"
+    r"predec\w*|marcara|anotara|(?:goles esperados|goles se esperan|goles espera|goles podria marcar)|"
     r"probable\w*|posibilidad\w*)\b"
 )
 
@@ -88,7 +88,7 @@ def detectar_predictivo_jugadores(pregunta, motor):
     if re.search(INDIVIDUAL, q):
         return bool(identificar_jugadores(q, motor))
 
-    if re.search(r"\bgoles esperados\b", q):
+    if re.search(r"\b(?:goles esperados|goles se esperan|goles espera|goles podria marcar)\b", q):
         return bool(identificar_jugadores(q, motor))
 
     return bool(

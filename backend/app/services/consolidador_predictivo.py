@@ -298,10 +298,22 @@ class ConsolidadorPredictivo:
 
         if not consolidado["predicciones"]:
 
-            return (
-                consolidado["mensaje"]
+            lineas = [
+                consolidado.get("mensaje")
                 or "No hay predicciones autorizadas."
-            )
+            ]
+
+            for incidencia in consolidado.get("incidencias", []):
+
+                motivo = incidencia.get("motivo")
+
+                if motivo:
+
+                    lineas.append(
+                        "- Motivo: " + str(motivo)
+                    )
+
+            return "\n\n".join(lineas)
 
         lineas = [
             "| Encuentro | Modalidad | Local | Empate | "

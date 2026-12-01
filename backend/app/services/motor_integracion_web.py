@@ -13,9 +13,14 @@ from langgraph.graph import StateGraph, START, END
 
 from app.services.interprete_multiple import InterpreteMultiple
 from app.services.storyteller import Storyteller
+from app.services.investigador_api import detectar_api, ejecutar_api
 from app.services.ruta_jugadores import ConsultasJugadores, detectar, ejecutar, interpretar_jugadores, METRICA, normalizar
 from app.services.ruta_jugadores import FUTURO
 from app.services.predictor_jugadores import PredictorJugadores
+from app.services.memoria_jugadores import resolver_memoria_jugadores
+from app.services.memoria_partidos import (
+    resolver_memoria_partidos, responder_goles, responder_jugadores
+)
 from app.services.interprete_predictivo_jugadores import (
     detectar_predictivo_jugadores,
     interpretar_predictivo_jugadores,
@@ -41,6 +46,8 @@ class Estado(TypedDict, total=False):
     consolidado_multiple: dict
     ruta_jugadores: bool
     ruta_predictiva_jugadores: bool
+    ruta_api: bool
+    contexto_partido: dict
 
 
 def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
@@ -84,13 +91,69 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
     def memoria(s):
         sesion = deepcopy(s['sesion'])
+
+        contexto = resolver_memoria_partidos(s['pregunta'], sesion)
+        if contexto is not None:
+            p = contexto['partido']
+            consulta = o.ConsultaContextual841212(
+                consulta_resuelta=s['pregunta'] + ' — ' + p['local'] + ' vs. ' + p['visitante'],
+                requiere_aclaracion=False,
+                justificacion='Referencia recuperada de evidencia predictiva anterior.'
+            )
+            o.registrar_mensaje(sesion, 'user', s['pregunta'])
+            return evento(s, 'memoria', sesion=sesion, consulta=consulta,
+                          trabajos=[], terminados=[], contexto_partido=contexto,
+                          ruta_api=False, ruta_jugadores=contexto['tipo']=='jugadores',
+                          ruta_predictiva_jugadores=contexto['tipo']=='jugadores')
+
+        if detectar_api(s['pregunta']):
+
+            consulta = o.ConsultaContextual841212(
+                consulta_resuelta=s['pregunta'],
+                requiere_aclaracion=False,
+                justificacion='Consulta directa a BALLDONTLIE.'
+            )
+
+            o.registrar_mensaje(
+                sesion, 'user', s['pregunta']
+            )
+
+            return evento(
+                s, 'memoria',
+                sesion=sesion,
+                consulta=consulta,
+                trabajos=[],
+                terminados=[],
+                ruta_api=True,
+                ruta_jugadores=False,
+                ruta_predictiva_jugadores=False
+            )
+
         ruta_jugadores = False
         ruta_predictiva_jugadores = False
-        q = normalizar(s['pregunta'])
+        pregunta_jugadores = s['pregunta']
+
+        try:
+            contextual = resolver_memoria_jugadores(
+                pregunta_jugadores,
+                sesion,
+                obtener_jugadores()
+            )
+
+            if contextual:
+                pregunta_jugadores = contextual
+
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                'Memoria especializada de jugadores no disponible'
+            )
+
+        q = normalizar(pregunta_jugadores)
 
         try:
             ruta_predictiva_jugadores = detectar_predictivo_jugadores(
-                s['pregunta'], obtener_jugadores()
+                pregunta_jugadores, obtener_jugadores()
             )
         except Exception:
             import logging
@@ -105,7 +168,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
                 import logging
                 logging.getLogger(__name__).exception('Fuentes de jugadores no disponibles')
         if ruta_jugadores or ruta_predictiva_jugadores:
-            consulta = o.ConsultaContextual841212(consulta_resuelta=s['pregunta'], requiere_aclaracion=False, justificacion='Consulta explícita de jugadores.')
+            consulta = o.ConsultaContextual841212(consulta_resuelta=pregunta_jugadores, requiere_aclaracion=False, justificacion='Consulta explícita de jugadores.')
         else:
             consulta = o.resolver_contexto_conversacional_841212(s['pregunta'], sesion)
         o.registrar_mensaje(sesion, 'user', s['pregunta'])
@@ -114,9 +177,59 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
     def supervisor(s):
         c = s['consulta']
+        contexto = s.get('contexto_partido')
+        if contexto and contexto['tipo'] == 'goles_esperados':
+            return evento(s, 'supervisor', destino='respuesta', salida=responder_goles(contexto))
+
+        if s.get('ruta_api'):
+            return evento(
+                s, 'supervisor',
+                destino='investigador_api'
+            )
         if s.get('ruta_jugadores'):
             return evento(s, 'supervisor', destino='jugadores')
         if c.requiere_aclaracion:
+
+            original = s['pregunta']
+            texto = normalizar(original)
+
+            indicio_predictivo = bool(re.search(
+                r"\b(pronostic\w*|predic\w*|predec\w*|"
+                r"ganaria|ganara|ganare|ganar|ganarle|"
+                r"probabilidad\w*|favorito\w*|simula\w*)\b",
+                texto
+            ))
+
+            if indicio_predictivo:
+
+                try:
+                    tipo = o.clasificar_consulta_84127(
+                        original
+                    ).tipo_consulta
+
+                    if tipo == 'predictiva':
+
+                        consulta = o.ConsultaContextual841212(
+                            consulta_resuelta=original,
+                            requiere_aclaracion=False,
+                            justificacion=(
+                                'Resolucion delegada al planificador.'
+                            )
+                        )
+
+                        return evento(
+                            s, 'supervisor',
+                            consulta=consulta,
+                            trabajos=[('predictiva', original)],
+                            destino='planificar'
+                        )
+
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception(
+                        'Error al recuperar intencion predictiva'
+                    )
+
             return evento(s, 'supervisor', destino='respuesta', salida={'estado':'aclarar','respuesta':c.mensaje_aclaracion})
         q = c.consulta_resuelta
         normal = o._a.normalizar_referencia_equipo_842(q)
@@ -141,8 +254,23 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
         except Exception as e:
             return evento(s,'supervisor',destino='respuesta',salida={'estado':'bloqueado','respuesta':f'No se pudo clasificar la consulta: {type(e).__name__}.'})
 
+    def investigador_api(s):
+
+        salida = ejecutar_api(
+            s['consulta'].consulta_resuelta
+        )
+
+        return evento(
+            s, 'investigador_api',
+            salida=salida
+        )
+
     def jugadores(s):
         try:
+            contexto = s.get('contexto_partido')
+            if contexto and contexto['tipo'] == 'jugadores':
+                salida = responder_jugadores(contexto, obtener_predictor_jugadores())
+                return evento(s, 'jugadores', salida=salida)
             motor = obtener_jugadores()
             if s.get('ruta_predictiva_jugadores'):
                 predictor = obtener_predictor_jugadores()
@@ -262,6 +390,11 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
             )
 
         except Exception as error:
+
+            import logging
+            logging.getLogger(__name__).exception(
+                "Fallo en planificar_multiple"
+            )
 
             resultado = {
                 "estado": "bloqueado",
@@ -564,7 +697,21 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
 
     def storytelling(s):
-        if s.get("ruta_jugadores"):
+        if s.get('contexto_partido'):
+            r = deepcopy(s['salida'])
+            r['storytelling'] = {'estado': 'no_aplica', 'motivo': 'Respuesta fundamentada en memoria estructurada.'}
+        elif s.get("ruta_api"):
+            r = deepcopy(s["salida"])
+            r["storytelling"] = {
+                "estado": "no_aplica",
+                "motivo": "Datos directos de API."
+            }
+        elif s.get("ruta_predictiva_jugadores"):
+            r = narrador.complementar(
+                s["consulta"].consulta_resuelta,
+                s["salida"]
+            )
+        elif s.get("ruta_jugadores"):
             r = deepcopy(s["salida"])
             r["storytelling"] = {"estado":"no_aplica", "motivo":"Narrativa de jugadores aún no integrada."}
         else:
@@ -609,6 +756,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
 
     nodos = {
         "memoria": memoria,
+        "investigador_api": investigador_api,
         "jugadores": jugadores,
         "supervisor": supervisor,
         "planificar": planificar,
@@ -647,6 +795,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
     g.add_edge(START, "memoria")
     g.add_edge("memoria", "supervisor")
     g.add_edge("jugadores", "respuesta")
+    g.add_edge("investigador_api", "respuesta")
 
     g.add_conditional_edges(
         "supervisor",
@@ -657,6 +806,7 @@ def crear_motor(o, generar_codigo, ejecutar_codigo, consultar_ns):
                 "planificar",
                 "programador",
                 "jugadores",
+                "investigador_api",
                 "no_supervisado",
                 "respuesta"
             ]

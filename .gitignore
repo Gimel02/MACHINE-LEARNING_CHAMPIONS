@@ -23,3 +23,31 @@ Thumbs.db
 # Archivos temporales
 *.log
 *.tmp
+
+# Respaldos de desarrollo
+*.respaldo
+*.temporal
+
+# Diagnosticos locales
+DIAGNOSTICO_*.txt
+DIAGNOSTICO_*.json
+AUDITORIA_*.txt
+CONTRATOS_AUDITOR_CIENTIFICO.txt
+PERFIL_MOTOR_ANALITICO.json
+
+# Informes locales de evaluacion
+EVALUACION_*.json
+VALIDACION_*.json
+evaluacion_gemini_v2.json
+
+# Entornos y credenciales
+.env
+.env.*
+!.env.example
+.venv/
+.venv_ml/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+
